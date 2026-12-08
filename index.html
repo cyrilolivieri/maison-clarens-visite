@@ -55,6 +55,20 @@
     background: rgba(20,28,36,.35); backdrop-filter: blur(2px); cursor: pointer; }
   #voile div { background: #fff; padding: 18px 22px; border-radius: 14px; font-size: 13.5px;
     box-shadow: 0 10px 40px rgba(0,0,0,.2); text-align: center; line-height: 1.6; }
+
+  /* croix de déplacement, pour la visite au doigt */
+  #pas { position: fixed; right: 16px; bottom: 16px; width: 150px; height: 150px;
+    display: none; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr);
+    gap: 6px; z-index: 5; }
+  #pas button { border: 1px solid var(--trait); background: var(--panneau); color: var(--texte);
+    font-size: 17px; border-radius: 12px; padding: 0; cursor: pointer;
+    -webkit-tap-highlight-color: transparent; touch-action: none;
+    box-shadow: 0 4px 14px rgba(20,30,40,.12); }
+  #pas button:active { background: var(--texte); color: #fff; }
+  #pas-avant  { grid-area: 1 / 2; }
+  #pas-gauche { grid-area: 2 / 1; }
+  #pas-droite { grid-area: 2 / 3; }
+  #pas-arriere { grid-area: 3 / 2; }
 </style>
 </head>
 <body>
@@ -97,6 +111,13 @@
 
 <div id="voile"><div><b>Clique pour entrer dans la maison</b><br>
   <span style="color:#6b7480">Z Q S D ou flèches pour marcher · souris pour regarder · Échap pour sortir</span></div></div>
+
+<div id="pas">
+  <button id="pas-avant" aria-label="avancer">&#9650;</button>
+  <button id="pas-gauche" aria-label="gauche">&#9664;</button>
+  <button id="pas-droite" aria-label="droite">&#9654;</button>
+  <button id="pas-arriere" aria-label="reculer">&#9660;</button>
+</div>
 
 <script>
   // Diagnostic lisible : la visite a besoin de WebGL 2 (three.js r170).

@@ -31,6 +31,12 @@ orbite.maxDistance = 160;
 const marche = new PointerLockControls(camera, rendu.domElement);
 scene.add(marche.getObject ? marche.getObject() : camera);
 
+// Safari sur iPad et iPhone n'a pas le verrouillage du pointeur : la visite
+// doit alors se faire au doigt (glisser pour regarder, boutons pour marcher).
+const pointeurSupporte = typeof document.body.requestPointerLock === 'function'
+  && !new URLSearchParams(location.search).has('tactile');   // ?tactile=1 : force la visite au doigt (test)
+let enVisite = false;
+
 scene.add(new THREE.HemisphereLight(0xffffff, 0xc2bcb0, 1.25));
 const soleil = new THREE.DirectionalLight(0xfff6e8, 1.15);
 soleil.position.set(30, 48, 20);
@@ -237,6 +243,18 @@ Promise.all(NIVEAUX.map((n) => fetch(`./data/modele-${n}.json`).then((r) => r.js
       camera.position.set(entree.x + n.dx, ALTITUDE[niveauActif] + OEIL, -(entree.y + n.dy));
       camera.lookAt(grande.x + n.dx, ALTITUDE[niveauActif] + OEIL, -(grande.y + n.dy));
       document.getElementById('aide').textContent = 'vue à hauteur d\'œil';
+      // même règle qu'au clic sur « Visite » : sans verrouillage du pointeur,
+      // on passe à la marche au doigt
+      if (!pointeurSupporte) {
+        enVisite = true;
+        const pad = document.getElementById('pas');
+        if (pad) pad.style.display = 'grid';
+        const dir = new THREE.Vector3();
+        camera.getWorldDirection(dir);
+        lacet = Math.atan2(-dir.x, -dir.z);
+        tangage = Math.asin(Math.max(-1, Math.min(1, dir.y)));
+        document.getElementById('aide').textContent = 'glisse pour regarder · boutons pour marcher';
+      }
     }
     pret = true;
     window.__pret = true;
@@ -328,7 +346,9 @@ const cible = document.getElementById('cible');
 const aide = document.getElementById('aide');
 
 function sortirVisite() {
-  mode = '3d'; orbite.enabled = true;
+  mode = '3d'; orbite.enabled = true; enVisite = false;
+  const pad = document.getElementById('pas');
+  if (pad) pad.style.display = 'none';
   btnVisite.classList.remove('actif'); btn3d.classList.add('actif');
   cible.style.display = 'none'; voile.style.display = 'none';
   aide.textContent = 'glisser pour tourner · molette pour zoomer';
@@ -338,12 +358,20 @@ function sortirVisite() {
 
 btn3d.addEventListener('click', () => {
   if (marche.isLocked) marche.unlock();
+  enVisite = false;
+  const pad = document.getElementById('pas');
+  if (pad) pad.style.display = 'none';
+  cible.style.display = 'none';
   mode = '3d'; btn3d.classList.add('actif'); btnPlan.classList.remove('actif'); btnVisite.classList.remove('actif');
   orbite.enabled = true; cadrer('3d');
   aide.textContent = 'glisser pour tourner · molette pour zoomer';
 });
 btnPlan.addEventListener('click', () => {
   if (marche.isLocked) marche.unlock();
+  enVisite = false;
+  const pad = document.getElementById('pas');
+  if (pad) pad.style.display = 'none';
+  cible.style.display = 'none';
   mode = 'plan'; btnPlan.classList.add('actif'); btn3d.classList.remove('actif'); btnVisite.classList.remove('actif');
   orbite.enabled = true; cadrer('plan');
   aide.textContent = 'vue du dessus · molette pour zoomer';
@@ -365,7 +393,11 @@ voile.addEventListener('click', () => {
   camera.up.set(0, 1, 0);
   camera.position.set(entree.x + n.dx, y + OEIL, -(entree.y + n.dy));
   camera.lookAt(grande.x + n.dx, y + OEIL, -(grande.y + n.dy));
-  marche.lock();
+  if (pointeurSupporte) {
+    marche.lock();
+  } else {
+    entrerVisiteTactile();
+  }
 });
 
 marche.addEventListener('unlock', () => {
@@ -382,10 +414,12 @@ const avant = new THREE.Vector3();
 const cote = new THREE.Vector3();
 
 function marcher(dt) {
-  if (mode !== 'visite' || !marche.isLocked) return;
+  if (mode !== 'visite' || !(marche.isLocked || enVisite)) return;
   const vitesse = (touches.ShiftLeft ? 4.2 : 2.3) * dt;
-  const av = (touches.KeyW || touches.ArrowUp ? 1 : 0) - (touches.KeyS || touches.ArrowDown ? 1 : 0);
-  const la = (touches.KeyD || touches.ArrowRight ? 1 : 0) - (touches.KeyA || touches.ArrowLeft ? 1 : 0);
+  const av = ((touches.KeyW || touches.ArrowUp || touches.avant) ? 1 : 0)
+           - ((touches.KeyS || touches.ArrowDown || touches.arriere) ? 1 : 0);
+  const la = ((touches.KeyD || touches.ArrowRight || touches.droite) ? 1 : 0)
+           - ((touches.KeyA || touches.ArrowLeft || touches.gauche) ? 1 : 0);
   if (!av && !la) return;
 
   camera.getWorldDirection(avant);
@@ -418,6 +452,65 @@ addEventListener('resize', () => {
   camera.updateProjectionMatrix();
   rendu.setSize(innerWidth, innerHeight);
 });
+
+// --- visite au doigt (iPad, iPhone, Android sans verrouillage du pointeur) ---
+let lacet = 0, tangage = 0;
+
+function entrerVisiteTactile() {
+  mode = 'visite';
+  orbite.enabled = false;
+  enVisite = true;
+  cible.style.display = 'none';
+  voile.style.display = 'none';
+  const pad = document.getElementById('pas');
+  if (pad) pad.style.display = 'grid';
+  aide.textContent = 'glisse pour regarder · boutons pour marcher';
+  camera.getWorldDirection(avant);
+  lacet = Math.atan2(-avant.x, -avant.z);
+  tangage = Math.asin(Math.max(-1, Math.min(1, avant.y)));
+}
+
+function regarder(dx, dy) {
+  lacet -= dx * 0.005;
+  tangage = Math.max(-1.2, Math.min(1.2, tangage - dy * 0.005));
+  const c = Math.cos(tangage);
+  camera.lookAt(
+    camera.position.x - Math.sin(lacet) * c,
+    camera.position.y + Math.sin(tangage),
+    camera.position.z - Math.cos(lacet) * c
+  );
+}
+
+function brancherVisiteTactile() {
+  const toile = rendu.domElement;
+  let doigt = null;
+  toile.addEventListener('touchstart', (e) => {
+    if (mode !== 'visite' || !enVisite) return;
+    const t = e.changedTouches[0];
+    doigt = { x: t.clientX, y: t.clientY };
+  }, { passive: true });
+  toile.addEventListener('touchmove', (e) => {
+    if (!doigt || mode !== 'visite' || !enVisite) return;
+    const t = e.changedTouches[0];
+    regarder(t.clientX - doigt.x, t.clientY - doigt.y);
+    doigt = { x: t.clientX, y: t.clientY };
+  }, { passive: true });
+  toile.addEventListener('touchend', () => { doigt = null; }, { passive: true });
+
+  for (const [id, nom] of [['pas-avant', 'avant'], ['pas-arriere', 'arriere'],
+                           ['pas-gauche', 'gauche'], ['pas-droite', 'droite']]) {
+    const b = document.getElementById(id);
+    if (!b) continue;
+    const poser = (v) => (e) => { e.preventDefault(); touches[nom] = v; };
+    b.addEventListener('touchstart', poser(true), { passive: false });
+    b.addEventListener('touchend', poser(false), { passive: false });
+    b.addEventListener('touchcancel', poser(false), { passive: false });
+    b.addEventListener('mousedown', poser(true));
+    b.addEventListener('mouseup', poser(false));
+    b.addEventListener('mouseleave', poser(false));
+  }
+}
+brancherVisiteTactile();
 
 function boucle() {
   requestAnimationFrame(boucle);
