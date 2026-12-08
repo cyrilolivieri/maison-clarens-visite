@@ -61,32 +61,10 @@
     font-size: 11.5px; color: var(--doux); background: var(--panneau); padding: 6px 12px;
     border-radius: 20px; border: 1px solid var(--trait); text-align: center; }
 
-  #cible { position: fixed; top: 50%; left: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px;
-    border-radius: 50%; background: rgba(29,34,38,.55); display: none; pointer-events: none; }
-
-  #voile { position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
-    background: rgba(20,28,36,.35); backdrop-filter: blur(2px); cursor: pointer; }
-  #voile div { background: #fff; padding: 18px 22px; border-radius: 14px; font-size: 13.5px;
-    box-shadow: 0 10px 40px rgba(0,0,0,.2); text-align: center; line-height: 1.6; }
-
-  /* croix de déplacement, pour la visite au doigt */
-  #pas { position: fixed; right: 16px; bottom: 16px; width: 150px; height: 150px;
-    display: none; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr);
-    gap: 6px; z-index: 5; }
-  #pas button { border: 1px solid var(--trait); background: var(--panneau); color: var(--texte);
-    font-size: 17px; border-radius: 12px; padding: 0; cursor: pointer;
-    -webkit-tap-highlight-color: transparent; touch-action: none;
-    box-shadow: 0 4px 14px rgba(20,30,40,.12); }
-  #pas button:active { background: var(--texte); color: #fff; }
-  #pas-avant  { grid-area: 1 / 2; }
-  #pas-gauche { grid-area: 2 / 1; }
-  #pas-droite { grid-area: 2 / 3; }
-  #pas-arriere { grid-area: 3 / 2; }
 </style>
 </head>
 <body>
 <div id="vue"></div>
-<div id="cible"></div>
 
 <div id="panneau">
   <h1>Maison Clarens</h1>
@@ -104,7 +82,6 @@
   <div class="bascule">
     <button id="btn3d" class="actif">3D</button>
     <button id="btnDessus">Plan</button>
-    <button id="btnVisite">Visite</button>
   </div>
 
   <div class="ligne">
@@ -122,20 +99,12 @@
 
 <div id="aide">glisser pour tourner · molette pour zoomer</div>
 
-<div id="voile"><div><b>Clique pour entrer dans la maison</b><br>
-  <span style="color:#6b7480">Z Q S D ou flèches pour marcher · souris pour regarder · Échap pour sortir</span></div></div>
 
 <div id="loupe">
   <button id="zoom-plus" aria-label="agrandir">+</button>
   <button id="zoom-moins" aria-label="rétrécir">&#8722;</button>
 </div>
 
-<div id="pas">
-  <button id="pas-avant" aria-label="avancer">&#9650;</button>
-  <button id="pas-gauche" aria-label="gauche">&#9664;</button>
-  <button id="pas-droite" aria-label="droite">&#9654;</button>
-  <button id="pas-arriere" aria-label="reculer">&#9660;</button>
-</div>
 
 <script>
   // Diagnostic lisible : la visite a besoin de WebGL 2 (three.js r170).

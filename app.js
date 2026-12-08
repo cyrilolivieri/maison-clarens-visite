@@ -1,8 +1,7 @@
-// Visite de la maison Clarens — 4 niveaux, vues 3D / plan / visite à pied.
+// Maison Clarens — 4 niveaux, vue 3D et vue du dessus.
 // Géométrie : polygones de murs extraits du PDF vectoriel (mètres, échelle 1:100).
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
 
 const NIVEAUX = ['sous-sol', 'rez', 'etage1', 'combles'];
 const ALTITUDE = { 'sous-sol': -2.45, rez: 0, etage1: 3.28, combles: 6.46 };
@@ -28,14 +27,6 @@ orbite.maxPolarAngle = Math.PI * 0.495;
 orbite.minDistance = 3;
 orbite.maxDistance = 160;
 
-const marche = new PointerLockControls(camera, rendu.domElement);
-scene.add(marche.getObject ? marche.getObject() : camera);
-
-// Safari sur iPad et iPhone n'a pas le verrouillage du pointeur : la visite
-// doit alors se faire au doigt (glisser pour regarder, boutons pour marcher).
-const pointeurSupporte = typeof document.body.requestPointerLock === 'function'
-  && !new URLSearchParams(location.search).has('tactile');   // ?tactile=1 : force la visite au doigt (test)
-let enVisite = false;
 
 scene.add(new THREE.HemisphereLight(0xffffff, 0xc2bcb0, 1.25));
 const soleil = new THREE.DirectionalLight(0xfff6e8, 1.15);
@@ -59,7 +50,7 @@ let niveaux = {};            // { nom: {donnees, groupe, altitude, murs} }
 let reference = null;        // origine commune (celle du rez)
 let hauteurMurs = 2.6;
 let niveauActif = 'rez';
-let mode = '3d';             // 3d | plan | visite
+let mode = '3d';             // 3d | plan
 let pret = false;
 let planDistance = 40;
 
@@ -120,7 +111,7 @@ function construireNiveau(nom, d) {
   }
   groupe.add(murs);
 
-  // plafond translucide : donne la hauteur des pièces en visite
+  // plafond translucide (masqué) : garde la trace de la hauteur des pièces
   const plafond = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), matPlafond.clone());
   plafond.visible = false;
   groupe.add(plafond);
@@ -229,33 +220,10 @@ Promise.all(NIVEAUX.map((n) => fetch(`./data/modele-${n}.json`).then((r) => r.js
     construireSol();
     const qp = new URLSearchParams(location.search);
     afficherNiveau(qp.get('niveau') || 'rez');
-    const vue = qp.get('vue') || '3d';
-    cadrer(vue === 'plan' ? 'plan' : '3d');
+    const vue = qp.get('vue') === 'plan' ? 'plan' : '3d';
+    cadrer(vue);
     if (vue === 'plan') { mode = 'plan'; btnPlan.classList.add('actif'); btn3d.classList.remove('actif'); }
-    if (vue === 'interieur') {
-      mode = 'visite'; orbite.enabled = false;
-      btnVisite.classList.add('actif'); btn3d.classList.remove('actif');
-      const n = niveaux[niveauActif];
-      const entree = n.donnees.pieces.find((p) => /ENTRÉE|HALL/i.test(p.nom)) || n.donnees.pieces[0];
-      const grande = n.donnees.pieces.slice().sort((a, b) => (b.surface || 0) - (a.surface || 0))[0];
-      for (const k of NIVEAUX) if (niveaux[k]) niveaux[k].noms.visible = false;
-      camera.up.set(0, 1, 0);
-      camera.position.set(entree.x + n.dx, ALTITUDE[niveauActif] + OEIL, -(entree.y + n.dy));
-      camera.lookAt(grande.x + n.dx, ALTITUDE[niveauActif] + OEIL, -(grande.y + n.dy));
-      document.getElementById('aide').textContent = 'vue à hauteur d\'œil';
-      // même règle qu'au clic sur « Visite » : sans verrouillage du pointeur,
-      // on passe à la marche au doigt
-      if (!pointeurSupporte) {
-        enVisite = true;
-        const pad = document.getElementById('pas');
-        if (pad) pad.style.display = 'grid';
-        const dir = new THREE.Vector3();
-        camera.getWorldDirection(dir);
-        lacet = Math.atan2(-dir.x, -dir.z);
-        tangage = Math.asin(Math.max(-1, Math.min(1, dir.y)));
-        document.getElementById('aide').textContent = 'glisse pour regarder · boutons pour marcher';
-      }
-    }
+    aide.textContent = consigne(vue);
     pret = true;
     window.__pret = true;
   });
@@ -340,112 +308,41 @@ document.getElementById('rotation').addEventListener('change', (e) => {
 
 const btn3d = document.getElementById('btn3d');
 const btnPlan = document.getElementById('btnDessus');
-const btnVisite = document.getElementById('btnVisite');
-const voile = document.getElementById('voile');
-const cible = document.getElementById('cible');
 const aide = document.getElementById('aide');
 // consigne adaptée à l'appareil : le pincement à deux doigts remplace la molette
 if (matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window) {
   aide.textContent = 'glisser pour tourner · deux doigts pour zoomer';
 }
 
-function sortirVisite() {
-  mode = '3d'; orbite.enabled = true; enVisite = false;
-  const pad = document.getElementById('pas');
-  if (pad) pad.style.display = 'none';
-  if (loupe) loupe.style.display = 'flex';
-  btnVisite.classList.remove('actif'); btn3d.classList.add('actif');
-  cible.style.display = 'none'; voile.style.display = 'none';
-  aide.textContent = 'glisser pour tourner · molette pour zoomer';
-  for (const k of NIVEAUX) if (niveaux[k]) niveaux[k].noms.visible = document.getElementById('noms').checked;
-  cadrer('3d');
+function consigne(vue) {
+  const tactile = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+  if (vue === 'plan') return tactile ? 'vue du dessus · deux doigts pour zoomer' : 'vue du dessus · molette pour zoomer';
+  return tactile ? 'glisser pour tourner · deux doigts pour zoomer' : 'glisser pour tourner · molette pour zoomer';
+}
+
+function nomsSelonCase() {
+  const c = document.getElementById('noms');
+  const v = c ? c.checked : true;
+  for (const k of NIVEAUX) if (niveaux[k]) niveaux[k].noms.visible = v;
 }
 
 btn3d.addEventListener('click', () => {
-  if (marche.isLocked) marche.unlock();
-  enVisite = false;
-  if (loupe) loupe.style.display = 'flex';
-  const pad = document.getElementById('pas');
-  if (pad) pad.style.display = 'none';
-  cible.style.display = 'none';
-  mode = '3d'; btn3d.classList.add('actif'); btnPlan.classList.remove('actif'); btnVisite.classList.remove('actif');
+  nomsSelonCase();
+  mode = '3d';
+  btn3d.classList.add('actif'); btnPlan.classList.remove('actif');
   orbite.enabled = true; cadrer('3d');
-  aide.textContent = 'glisser pour tourner · molette pour zoomer';
+  aide.textContent = consigne('3d');
 });
 btnPlan.addEventListener('click', () => {
-  if (marche.isLocked) marche.unlock();
-  enVisite = false;
-  if (loupe) loupe.style.display = 'flex';
-  const pad = document.getElementById('pas');
-  if (pad) pad.style.display = 'none';
-  cible.style.display = 'none';
-  mode = 'plan'; btnPlan.classList.add('actif'); btn3d.classList.remove('actif'); btnVisite.classList.remove('actif');
+  nomsSelonCase();
+  mode = 'plan';
+  btnPlan.classList.add('actif'); btn3d.classList.remove('actif');
   orbite.enabled = true; cadrer('plan');
-  aide.textContent = 'vue du dessus · molette pour zoomer';
-});
-btnVisite.addEventListener('click', () => {
-  mode = 'visite'; orbite.enabled = false; btnVisite.classList.add('actif'); btn3d.classList.remove('actif'); btnPlan.classList.remove('actif');
-  voile.style.display = 'flex';
+  aide.textContent = consigne('plan');
 });
 
-voile.addEventListener('click', () => {
-  voile.style.display = 'none';
-  cible.style.display = 'block';
-  aide.textContent = 'Z Q S D pour marcher · Échap pour sortir';
-  const n = niveaux[niveauActif];
-  const entree = n.donnees.pieces.find((p) => /ENTRÉE|HALL/i.test(p.nom)) || n.donnees.pieces[0];
-  const grande = n.donnees.pieces.slice().sort((a, b) => (b.surface || 0) - (a.surface || 0))[0];
-  const y = ALTITUDE[niveauActif];
-  for (const k of NIVEAUX) if (niveaux[k]) niveaux[k].noms.visible = false;
-  camera.up.set(0, 1, 0);
-  camera.position.set(entree.x + n.dx, y + OEIL, -(entree.y + n.dy));
-  camera.lookAt(grande.x + n.dx, y + OEIL, -(grande.y + n.dy));
-  if (pointeurSupporte) {
-    if (loupe) loupe.style.display = 'none';
-    marche.lock();
-  } else {
-    entrerVisiteTactile();
-  }
-});
 
-marche.addEventListener('unlock', () => {
-  if (mode === 'visite') { cible.style.display = 'none'; sortirVisite(); }
-});
 
-// --- déplacement à pied ---
-const touches = {};
-addEventListener('keydown', (e) => { touches[e.code] = true; });
-addEventListener('keyup', (e) => { touches[e.code] = false; });
-
-const horloge = new THREE.Clock();
-const avant = new THREE.Vector3();
-const cote = new THREE.Vector3();
-
-function marcher(dt) {
-  if (mode !== 'visite' || !(marche.isLocked || enVisite)) return;
-  const vitesse = (touches.ShiftLeft ? 4.2 : 2.3) * dt;
-  const av = ((touches.KeyW || touches.ArrowUp || touches.avant) ? 1 : 0)
-           - ((touches.KeyS || touches.ArrowDown || touches.arriere) ? 1 : 0);
-  const la = ((touches.KeyD || touches.ArrowRight || touches.droite) ? 1 : 0)
-           - ((touches.KeyA || touches.ArrowLeft || touches.gauche) ? 1 : 0);
-  if (!av && !la) return;
-
-  camera.getWorldDirection(avant);
-  avant.y = 0; avant.normalize();
-  cote.crossVectors(avant, camera.up).normalize();
-
-  let dx = (avant.x * av + cote.x * la) * vitesse;
-  let dz = (avant.z * av + cote.z * la) * vitesse;
-  const p = camera.position;
-  const pas = 0.08;
-  const n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / pas));
-  for (let i = 0; i < n; i++) {
-    const sx = dx / n, sz = dz / n;
-    if (libre(p.x + sx, p.z + sz)) { p.x += sx; p.z += sz; }
-    else if (libre(p.x + sx, p.z)) { p.x += sx; }
-    else if (libre(p.x, p.z + sz)) { p.z += sz; }
-  }
-}
 
 addEventListener('wheel', (e) => {
   if (mode !== 'plan') return;
@@ -507,71 +404,12 @@ tenir(document.getElementById('zoom-moins'), () => zoomer(1 / 0.85));
 // On empêche seulement Safari de zoomer la page à la place de la scène.
 addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
 
-// --- visite au doigt (iPad, iPhone, Android sans verrouillage du pointeur) ---
 
-let lacet = 0, tangage = 0;
-
-function entrerVisiteTactile() {
-  mode = 'visite';
-  orbite.enabled = false;
-  enVisite = true;
-  cible.style.display = 'none';
-  voile.style.display = 'none';
-  const pad = document.getElementById('pas');
-  if (pad) pad.style.display = 'grid';
-  if (loupe) loupe.style.display = 'none';
-  aide.textContent = 'glisse pour regarder · boutons pour marcher';
-  camera.getWorldDirection(avant);
-  lacet = Math.atan2(-avant.x, -avant.z);
-  tangage = Math.asin(Math.max(-1, Math.min(1, avant.y)));
-}
-
-function regarder(dx, dy) {
-  lacet -= dx * 0.005;
-  tangage = Math.max(-1.2, Math.min(1.2, tangage - dy * 0.005));
-  const c = Math.cos(tangage);
-  camera.lookAt(
-    camera.position.x - Math.sin(lacet) * c,
-    camera.position.y + Math.sin(tangage),
-    camera.position.z - Math.cos(lacet) * c
-  );
-}
-
-function brancherVisiteTactile() {
-  const toile = rendu.domElement;
-  let doigt = null;
-  toile.addEventListener('touchstart', (e) => {
-    if (mode !== 'visite' || !enVisite) return;
-    const t = e.changedTouches[0];
-    doigt = { x: t.clientX, y: t.clientY };
-  }, { passive: true });
-  toile.addEventListener('touchmove', (e) => {
-    if (!doigt || mode !== 'visite' || !enVisite) return;
-    const t = e.changedTouches[0];
-    regarder(t.clientX - doigt.x, t.clientY - doigt.y);
-    doigt = { x: t.clientX, y: t.clientY };
-  }, { passive: true });
-  toile.addEventListener('touchend', () => { doigt = null; }, { passive: true });
-
-  for (const [id, nom] of [['pas-avant', 'avant'], ['pas-arriere', 'arriere'],
-                           ['pas-gauche', 'gauche'], ['pas-droite', 'droite']]) {
-    const b = document.getElementById(id);
-    if (!b) continue;
-    const poser = (v) => (e) => { e.preventDefault(); touches[nom] = v; };
-    b.addEventListener('touchstart', poser(true), { passive: false });
-    b.addEventListener('touchend', poser(false), { passive: false });
-    b.addEventListener('touchcancel', poser(false), { passive: false });
-    b.addEventListener('mousedown', poser(true));
-    b.addEventListener('mouseup', poser(false));
-    b.addEventListener('mouseleave', poser(false));
-  }
-}
-brancherVisiteTactile();
+const horloge = new THREE.Clock();
 
 function boucle() {
   requestAnimationFrame(boucle);
   const dt = Math.min(horloge.getDelta(), 0.05);
-  marcher(dt);
   if (mode === '3d') orbite.update();
   rendu.render(scene, camera);
 }
