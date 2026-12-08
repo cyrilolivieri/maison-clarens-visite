@@ -99,11 +99,51 @@
   <span style="color:#6b7480">Z Q S D ou flèches pour marcher · souris pour regarder · Échap pour sortir</span></div></div>
 
 <script>
+  // Diagnostic lisible : la visite a besoin de WebGL 2 (three.js r170).
+  // On l'annonce en français, avec l'état réel du navigateur, plutôt que de
+  // laisser une erreur technique en anglais.
+  (function () {
+    const banniere = (texte, fond) => {
+      const d = document.createElement('div');
+      d.id = 'panne';
+      d.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:99;padding:14px 16px;' +
+        'background:' + fond + ';color:#fff;font:14px/1.5 -apple-system,Segoe UI,Roboto,sans-serif;';
+      d.innerHTML = texte;
+      document.body.appendChild(d);
+    };
+    let infos;
+    try {
+      const c = document.createElement('canvas');
+      const gl2 = c.getContext('webgl2');
+      const gl1 = c.getContext('webgl') || c.getContext('experimental-webgl');
+      const g = gl2 || gl1;
+      const carte = g ? (g.getExtension('WEBGL_debug_renderer_info')
+        ? g.getParameter(g.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL)
+        : g.getParameter(g.RENDERER)) : 'aucune';
+      infos = { deux: !!gl2, un: !!gl1, carte: String(carte) };
+    } catch (e) {
+      infos = { deux: false, un: false, carte: 'erreur ' + e.message };
+    }
+    window.__webgl = infos;
+    if (!infos.deux) {
+      banniere('<b>La visite 3D ne peut pas démarrer dans ce navigateur.</b><br>' +
+        'Il manque WebGL 2. WebGL 1 : ' + (infos.un ? 'présent' : 'absent') +
+        ' · carte : ' + infos.carte + '<br>' +
+        'Ouvre le lien dans Chrome, Edge, Firefox ou Safari récent, et vérifie que ' +
+        'l\'accélération matérielle est activée dans les réglages du navigateur.', '#b4552d');
+    }
+  })();
+</script>
+<script>
   addEventListener('error', (e) => {
+    if (document.getElementById('panne')) return;
     document.title = 'ERREUR: ' + (e.message || e.error);
     const d = document.createElement('div');
-    d.style.cssText = 'position:fixed;top:0;right:0;background:#c00;color:#fff;padding:8px;font:12px monospace;z-index:99;max-width:60%';
-    d.textContent = 'ERREUR: ' + (e.message || e.error);
+    d.id = 'erreur-js';
+    d.style.cssText = 'position:fixed;bottom:0;left:0;right:0;background:#c00;color:#fff;' +
+      'padding:10px 14px;font:13px monospace;z-index:99';
+    d.textContent = 'ERREUR : ' + (e.message || e.error) +
+      ' — WebGL 2 : ' + (window.__webgl && window.__webgl.deux ? 'oui' : 'non');
     document.body.appendChild(d);
   });
 </script>
