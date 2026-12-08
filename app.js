@@ -263,6 +263,16 @@ function distanceVue() {
   return (diag / (2 * Math.tan((camera.fov * Math.PI) / 360))) * 1.05;
 }
 
+// centre de la vue du dessus : déplaçable au doigt ou à la souris
+const planCentre = new THREE.Vector3(0, 0, 0);
+
+function placerPlan() {
+  const y = ALTITUDE[niveauActif];
+  camera.up.set(0, 0, -1);
+  camera.position.set(planCentre.x, y + planDistance, planCentre.z);
+  camera.lookAt(planCentre.x, y, planCentre.z);
+}
+
 function cadrer(vue) {
   const d = distanceVue();
   const y = ALTITUDE[niveauActif];
@@ -271,11 +281,10 @@ function cadrer(vue) {
     // on pilote donc la caméra à la main et la molette règle la distance
     orbite.enabled = false;
     planDistance = d;
+    planCentre.set(0, 0, 0);
     soleil.position.set(2, 60, 3);          // soleil au zénith : peu d'ombre en plan
     soleil.intensity = 0.55;
-    camera.up.set(0, 0, -1);
-    camera.position.set(0, y + d, 0);
-    camera.lookAt(0, y, 0);
+    placerPlan();
   } else {
     orbite.enabled = true;
     soleil.position.set(30, 48, 20);        // soleil rasant pour la vue 3D
@@ -346,11 +355,65 @@ btnPlan.addEventListener('click', () => {
 
 addEventListener('wheel', (e) => {
   if (mode !== 'plan') return;
-  planDistance = Math.min(160, Math.max(6, planDistance * (1 + Math.sign(e.deltaY) * 0.1)));
-  const y = ALTITUDE[niveauActif];
-  camera.position.set(0, y + planDistance, 0);
-  camera.lookAt(0, y, 0);
+  planDistance = Math.min(160, Math.max(4, planDistance * (1 + Math.sign(e.deltaY) * 0.1)));
+  placerPlan();
 }, { passive: true });
+
+// --- vue du dessus : pincement à deux doigts et déplacement ---
+function metreParPixel() {
+  return (2 * planDistance * Math.tan((camera.fov * Math.PI / 180) / 2)) / innerHeight;
+}
+
+function brancherPlan() {
+  const toile = rendu.domElement;
+  let doigts = null, dernierCentre = null;
+
+  const ecart = (a, b) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+  const milieu = (a, b) => ({ x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2 });
+
+  toile.addEventListener('touchstart', (e) => {
+    if (mode !== 'plan') return;
+    if (e.touches.length === 2) {
+      doigts = ecart(e.touches[0], e.touches[1]);
+      dernierCentre = milieu(e.touches[0], e.touches[1]);
+    }
+  }, { passive: true });
+
+  toile.addEventListener('touchmove', (e) => {
+    if (mode !== 'plan') return;
+    if (e.touches.length === 2 && doigts) {
+      const d = ecart(e.touches[0], e.touches[1]);
+      if (d > 10 && doigts > 10) {
+        planDistance = Math.min(160, Math.max(4, planDistance * (doigts / d)));
+      }
+      doigts = d;
+      const m = milieu(e.touches[0], e.touches[1]);
+      if (dernierCentre) {
+        const k = metreParPixel();
+        planCentre.x -= (m.x - dernierCentre.x) * k;
+        planCentre.z -= (m.y - dernierCentre.y) * k;
+      }
+      dernierCentre = m;
+      placerPlan();
+    }
+  }, { passive: true });
+
+  toile.addEventListener('touchend', () => { doigts = null; dernierCentre = null; }, { passive: true });
+
+  // souris : glisser pour déplacer, molette déjà gérée
+  let souris = null;
+  toile.addEventListener('mousedown', (e) => { if (mode === 'plan') souris = { x: e.clientX, y: e.clientY }; });
+  addEventListener('mouseup', () => { souris = null; });
+  toile.addEventListener('mousemove', (e) => {
+    if (mode !== 'plan' || !souris) return;
+    const k = metreParPixel();
+    planCentre.x -= (e.clientX - souris.x) * k;
+    planCentre.z -= (e.clientY - souris.y) * k;
+    souris = { x: e.clientX, y: e.clientY };
+    placerPlan();
+  });
+}
+brancherPlan();
 
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight;
@@ -363,10 +426,8 @@ const loupe = document.getElementById('loupe');
 
 function zoomer(facteur) {
   if (mode === 'plan') {
-    planDistance = Math.min(160, Math.max(6, planDistance * facteur));
-    const y = ALTITUDE[niveauActif];
-    camera.position.set(0, y + planDistance, 0);
-    camera.lookAt(0, y, 0);
+    planDistance = Math.min(160, Math.max(4, planDistance * facteur));
+    placerPlan();
     return;
   }
   if (mode !== '3d') return;
