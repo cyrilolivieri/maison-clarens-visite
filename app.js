@@ -344,11 +344,16 @@ const btnVisite = document.getElementById('btnVisite');
 const voile = document.getElementById('voile');
 const cible = document.getElementById('cible');
 const aide = document.getElementById('aide');
+// consigne adaptée à l'appareil : le pincement à deux doigts remplace la molette
+if (matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window) {
+  aide.textContent = 'glisser pour tourner · deux doigts pour zoomer';
+}
 
 function sortirVisite() {
   mode = '3d'; orbite.enabled = true; enVisite = false;
   const pad = document.getElementById('pas');
   if (pad) pad.style.display = 'none';
+  if (loupe) loupe.style.display = 'flex';
   btnVisite.classList.remove('actif'); btn3d.classList.add('actif');
   cible.style.display = 'none'; voile.style.display = 'none';
   aide.textContent = 'glisser pour tourner · molette pour zoomer';
@@ -359,6 +364,7 @@ function sortirVisite() {
 btn3d.addEventListener('click', () => {
   if (marche.isLocked) marche.unlock();
   enVisite = false;
+  if (loupe) loupe.style.display = 'flex';
   const pad = document.getElementById('pas');
   if (pad) pad.style.display = 'none';
   cible.style.display = 'none';
@@ -369,6 +375,7 @@ btn3d.addEventListener('click', () => {
 btnPlan.addEventListener('click', () => {
   if (marche.isLocked) marche.unlock();
   enVisite = false;
+  if (loupe) loupe.style.display = 'flex';
   const pad = document.getElementById('pas');
   if (pad) pad.style.display = 'none';
   cible.style.display = 'none';
@@ -394,6 +401,7 @@ voile.addEventListener('click', () => {
   camera.position.set(entree.x + n.dx, y + OEIL, -(entree.y + n.dy));
   camera.lookAt(grande.x + n.dx, y + OEIL, -(grande.y + n.dy));
   if (pointeurSupporte) {
+    if (loupe) loupe.style.display = 'none';
     marche.lock();
   } else {
     entrerVisiteTactile();
@@ -453,7 +461,54 @@ addEventListener('resize', () => {
   rendu.setSize(innerWidth, innerHeight);
 });
 
+// --- loupe : zoom par boutons, valable pour tous les périphériques ---
+const loupe = document.getElementById('loupe');
+
+function zoomer(facteur) {
+  if (mode === 'plan') {
+    planDistance = Math.min(160, Math.max(6, planDistance * facteur));
+    const y = ALTITUDE[niveauActif];
+    camera.position.set(0, y + planDistance, 0);
+    camera.lookAt(0, y, 0);
+    return;
+  }
+  if (mode !== '3d') return;
+  const centre = orbite.target;
+  const dir = camera.position.clone().sub(centre);
+  const d = dir.length();
+  const nd = Math.min(160, Math.max(1.5, d * facteur));
+  if (Math.abs(nd - d) < 1e-4) return;
+  dir.multiplyScalar(nd / d);
+  camera.position.copy(centre.clone().add(dir));
+  orbite.update();
+}
+
+function tenir(bouton, action) {
+  if (!bouton) return;
+  let retard = null, repet = null;
+  const arreter = () => { clearTimeout(retard); clearInterval(repet); retard = repet = null; };
+  const lancer = (e) => {
+    e.preventDefault();
+    action();
+    retard = setTimeout(() => { repet = setInterval(action, 60); }, 260);
+  };
+  bouton.addEventListener('touchstart', lancer, { passive: false });
+  bouton.addEventListener('touchend', arreter);
+  bouton.addEventListener('touchcancel', arreter);
+  bouton.addEventListener('mousedown', lancer);
+  bouton.addEventListener('mouseup', arreter);
+  bouton.addEventListener('mouseleave', arreter);
+  bouton.addEventListener('contextmenu', (e) => e.preventDefault());
+}
+tenir(document.getElementById('zoom-plus'), () => zoomer(0.85));
+tenir(document.getElementById('zoom-moins'), () => zoomer(1 / 0.85));
+
+// molette et pincement à deux doigts : OrbitControls s'en charge déjà.
+// On empêche seulement Safari de zoomer la page à la place de la scène.
+addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
+
 // --- visite au doigt (iPad, iPhone, Android sans verrouillage du pointeur) ---
+
 let lacet = 0, tangage = 0;
 
 function entrerVisiteTactile() {
@@ -464,6 +519,7 @@ function entrerVisiteTactile() {
   voile.style.display = 'none';
   const pad = document.getElementById('pas');
   if (pad) pad.style.display = 'grid';
+  if (loupe) loupe.style.display = 'none';
   aide.textContent = 'glisse pour regarder · boutons pour marcher';
   camera.getWorldDirection(avant);
   lacet = Math.atan2(-avant.x, -avant.z);
