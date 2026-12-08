@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maison Clarens — visite</title>
+<style>
+  :root {
+    --fond: #eef1f4; --panneau: rgba(255,255,255,.93); --trait: #d7dbe0;
+    --texte: #1d2226; --doux: #6b7480; --accent: #b4552d;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--fond); color: var(--texte);
+    font-family: -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+  #vue { position: fixed; inset: 0; }
+  canvas { display: block; }
+
+  #panneau { position: fixed; top: 16px; left: 16px; width: 272px;
+    background: var(--panneau); backdrop-filter: blur(10px);
+    border: 1px solid var(--trait); border-radius: 14px; padding: 14px 16px 16px;
+    box-shadow: 0 6px 24px rgba(20,30,40,.10); font-size: 13px; user-select: none; }
+  #panneau h1 { font-size: 14px; margin: 0 0 2px; }
+  #panneau .sous { color: var(--doux); font-size: 11.5px; margin-bottom: 12px; }
+
+  .titre-section { font-size: 10.5px; letter-spacing: .6px; text-transform: uppercase;
+    color: var(--doux); margin: 14px 0 6px; }
+
+  .niveaux { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .niveaux button, .bascule button {
+    padding: 7px 0; font-size: 12px; cursor: pointer; border: 1px solid var(--trait);
+    background: #fff; color: var(--texte); border-radius: 9px; transition: .15s; }
+  .niveaux button.actif, .bascule button.actif { background: var(--texte); color: #fff; border-color: var(--texte); }
+  .bascule { display: flex; gap: 6px; margin-top: 8px; }
+  .bascule button { flex: 1; }
+
+  .ligne { margin-top: 14px; }
+  .ligne label { display: flex; justify-content: space-between; font-size: 12px; color: var(--doux); margin-bottom: 5px; }
+  .ligne label b { color: var(--texte); font-weight: 600; }
+  input[type=range] { width: 100%; accent-color: var(--accent); }
+  .cases { margin-top: 12px; }
+  .cases label { display: flex; align-items: center; gap: 7px; font-size: 12.5px; margin-bottom: 7px; cursor: pointer; }
+  input[type=checkbox] { accent-color: var(--accent); width: 15px; height: 15px; }
+
+  #info { margin-top: 12px; padding-top: 11px; border-top: 1px solid var(--trait);
+    font-size: 11.5px; color: var(--doux); line-height: 1.5; }
+
+  #aide { position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%);
+    font-size: 11.5px; color: var(--doux); background: var(--panneau); padding: 6px 12px;
+    border-radius: 20px; border: 1px solid var(--trait); text-align: center; }
+
+  #cible { position: fixed; top: 50%; left: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px;
+    border-radius: 50%; background: rgba(29,34,38,.55); display: none; pointer-events: none; }
+
+  #voile { position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
+    background: rgba(20,28,36,.35); backdrop-filter: blur(2px); cursor: pointer; }
+  #voile div { background: #fff; padding: 18px 22px; border-radius: 14px; font-size: 13.5px;
+    box-shadow: 0 10px 40px rgba(0,0,0,.2); text-align: center; line-height: 1.6; }
+</style>
+</head>
+<body>
+<div id="vue"></div>
+<div id="cible"></div>
+
+<div id="panneau">
+  <h1>Maison Clarens</h1>
+  <div class="sous">Chemin de St. Georges 38 · plans existants 1:100</div>
+
+  <div class="titre-section">Niveau</div>
+  <div class="niveaux">
+    <button data-niv="sous-sol">Sous-sol</button>
+    <button data-niv="rez" class="actif">Rez</button>
+    <button data-niv="etage1">1<sup>er</sup> étage</button>
+    <button data-niv="combles">Combles</button>
+  </div>
+
+  <div class="titre-section">Vue</div>
+  <div class="bascule">
+    <button id="btn3d" class="actif">3D</button>
+    <button id="btnDessus">Plan</button>
+    <button id="btnVisite">Visite</button>
+  </div>
+
+  <div class="ligne">
+    <label>Hauteur des murs <b><span id="valH">2,60</span> m</b></label>
+    <input id="hauteur" type="range" min="0.6" max="3.28" step="0.02" value="2.6">
+  </div>
+
+  <div class="cases">
+    <label><input id="noms" type="checkbox" checked> Noms des pièces</label>
+    <label><input id="rotation" type="checkbox"> Rotation automatique</label>
+  </div>
+
+  <div id="info"></div>
+</div>
+
+<div id="aide">glisser pour tourner · molette pour zoomer</div>
+
+<div id="voile"><div><b>Clique pour entrer dans la maison</b><br>
+  <span style="color:#6b7480">Z Q S D ou flèches pour marcher · souris pour regarder · Échap pour sortir</span></div></div>
+
+<script>
+  addEventListener('error', (e) => {
+    document.title = 'ERREUR: ' + (e.message || e.error);
+    const d = document.createElement('div');
+    d.style.cssText = 'position:fixed;top:0;right:0;background:#c00;color:#fff;padding:8px;font:12px monospace;z-index:99;max-width:60%';
+    d.textContent = 'ERREUR: ' + (e.message || e.error);
+    document.body.appendChild(d);
+  });
+</script>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.js", "three/addons/": "./vendor/addons/" } }
+</script>
+<script type="module" src="./app.js"></script>
+</body>
+</html>
